@@ -4928,7 +4928,7 @@ static void CompressItems(const std::vector<std::wstring>& paths) {
     for (auto& p : paths) {  // cada item entra com o nome a partir da pasta-mãe dele (a pasta entra inteira)
         size_t s = p.find_last_of(L'\\');
         if (s == std::wstring::npos) continue;
-        cmd += L" -C " + dirArg(p.substr(0, s + 1)) + L" \"" + p.substr(s + 1) + L"\"";
+        cmd += L" -C " + dirArg(p.substr(0, s + 1)) + L" -- \"" + p.substr(s + 1) + L"\"";
     }
     Log(L"comprimir: %zu item(ns) -> %ls", paths.size(), zip.c_str());
     Flash(Tr(L"Comprimindo…"));

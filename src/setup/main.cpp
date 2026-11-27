@@ -833,8 +833,14 @@ static void DoUpdate() {
     wstring tmp = Env(L"TEMP") + L"\\wacos-setup-" + std::to_wstring(GetTickCount()); MkDirs(tmp);
     wstring zip = tmp + L"\\WacOS.zip";
     Status(T(L"Baixando ", L"Downloading ") + g_rel.tag + L"…");
-    size_t hs = g_rel.url.find(L"://") + 3, ps = g_rel.url.find(L'/', hs);
-    std::string ok = HttpGet(g_rel.url.substr(hs, ps - hs), g_rel.url.substr(ps), L"application/octet-stream", zip, [](ULONGLONG got, ULONGLONG total) {
+    size_t scheme = g_rel.url.find(L"://");
+    size_t hs = scheme == wstring::npos ? wstring::npos : scheme + 3;
+    size_t ps = hs == wstring::npos ? wstring::npos : g_rel.url.find(L'/', hs);
+    wstring host = (hs != wstring::npos && ps != wstring::npos) ? Lower(g_rel.url.substr(hs, ps - hs)) : L"";
+    bool allowedHost = (scheme == 5 && Lower(g_rel.url.substr(0, 5)) == L"https") &&
+                       (host == L"github.com" || host == L"release-assets.githubusercontent.com" || host == L"objects.githubusercontent.com");
+    if (!allowedHost) { Fail(T(L"URL de download não permitida.", L"Untrusted download URL blocked.")); g_workOk = false; g_workDone = true; return; }
+    std::string ok = HttpGet(host, g_rel.url.substr(ps), L"application/octet-stream", zip, [](ULONGLONG got, ULONGLONG total) {
         if (total) g_progress = 0.02f + 0.5f * (float)got / total;
         wchar_t b[96]; swprintf_s(b, T(L"Baixando… %.0f de %.0f MB", L"Downloading… %.0f of %.0f MB"), got / 1048576.0, total / 1048576.0); Status(b);
     });
@@ -846,7 +852,7 @@ static void DoUpdate() {
         Fail(b); g_workOk = false; g_workDone = true; return;
     }
     Status(T(L"Conferindo o pacote (SHA-256)…", L"Checking the package (SHA-256)…")); g_progress = 0.54f;
-    if (!g_rel.sha.empty() && Sha256File(zip) != g_rel.sha) { Fail(T(L"O arquivo baixado não bate com o publicado (SHA-256). Nada foi instalado.", L"The download doesn't match the published package (SHA-256). Nothing was installed.")); g_workOk = false; g_workDone = true; return; }
+    if (g_rel.sha.size() != 64 || Sha256File(zip) != g_rel.sha) { DeleteFileW(zip.c_str()); Fail(T(L"O arquivo baixado não bate com o publicado (SHA-256 ausente ou inválido). Nada foi instalado.", L"The download doesn't match the published package (missing or invalid SHA-256). Nothing was installed.")); g_workOk = false; g_workDone = true; return; }
     Status(T(L"Extraindo…", L"Extracting…")); g_progress = 0.57f;
     wchar_t sys[MAX_PATH]; GetSystemDirectoryW(sys, MAX_PATH);
     wstring out = tmp + L"\\pacote"; MkDirs(out);

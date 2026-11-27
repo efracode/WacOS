@@ -1,6 +1,4 @@
-# On every commit to main: checks that WacOS builds (build.cmd plus the 32/64-bit title bar DLLs).
-# Releases are published from the author's PC with tools\publicar.ps1: the full package carries the SF fonts,
-# macOS sounds and cursor, which are not in this repository.
+# Builds WacOS from audited/patched source on GitHub's clean windows-2022 runner and uploads compiled binaries + SHA256SUMS.
 name: build
 
 on:
@@ -19,3 +17,22 @@ jobs:
         run: |
           call build.cmd || exit /b 1
           call build.cmd janelas || exit /b 1
+
+      - name: Generate SHA256 checksums
+        shell: pwsh
+        run: |
+          Get-ChildItem bin -File | Where-Object { $_.Extension -in '.exe', '.dll' } | Sort-Object Name | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          } | Set-Content -Encoding utf8 bin\SHA256SUMS.txt
+
+      - name: Upload built binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: wacos-bin
+          retention-days: 7
+          path: |
+            bin/*.exe
+            bin/*.dll
+            bin/versao.txt
+            bin/SHA256SUMS.txt

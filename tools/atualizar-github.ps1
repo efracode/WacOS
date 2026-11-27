@@ -83,14 +83,20 @@ $tmp = Join-Path $env:TEMP ('wacos-atualizar-' + [Guid]::NewGuid().ToString('N')
 New-Item -ItemType Directory -Force $tmp | Out-Null
 $zip = Join-Path $tmp $asset.name
 Write-Host "Downloading $($asset.name)$(if ($asset.size) { " ($([math]::Round($asset.size / 1MB)) MB)" })..."
+if ($asset.url -notmatch '^https://(api\.github\.com|github\.com|release-assets\.githubusercontent\.com|objects\.githubusercontent\.com)/') {
+    Remove-Item $tmp -Recurse -Force
+    Fim 'Untrusted download URL blocked. Nothing was installed.' 8
+}
 $dh = $h.Clone(); $dh['Accept'] = 'application/octet-stream'
 $ProgressPreference = 'SilentlyContinue'  # the PowerShell progress bar makes downloads very slow
 Invoke-WebRequest -UseBasicParsing -Headers $dh -Uri $asset.url -OutFile $zip
-# the package must be exactly the one GitHub published (the release lists its SHA-256 as "digest")
-if ($asset.digest -match '^sha256:([0-9a-fA-F]{64})$') {
-    if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $Matches[1].ToUpper()) { Remove-Item $tmp -Recurse -Force; Fim 'The download does not match the published package (SHA-256). Nothing was installed.' 8 }
-    Write-Host 'SHA-256 checked.'
+# the package must be exactly the one GitHub published (fail-closed SHA-256 check)
+if ($asset.digest -notmatch '^sha256:([0-9a-fA-F]{64})$') {
+    Remove-Item $tmp -Recurse -Force
+    Fim 'The release has no valid SHA-256 digest. Nothing was installed.' 8
 }
+if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne $Matches[1].ToUpper()) { Remove-Item $tmp -Recurse -Force; Fim 'The download does not match the published package (SHA-256). Nothing was installed.' 8 }
+Write-Host 'SHA-256 checked.'
 Write-Host 'Extracting...'
 Expand-Archive $zip (Join-Path $tmp 'pacote') -Force
 $script = Get-ChildItem (Join-Path $tmp 'pacote') -Recurse -Filter instalar.ps1 | Select-Object -First 1

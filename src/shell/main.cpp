@@ -1120,9 +1120,24 @@ static LRESULT CALLBACK MsgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         PostMessageW(h, WM_APP + 77, 0, (LPARAM)copy);
         return TRUE;
     }
-    // 'SIRI': pergunta à Siri (texto UTF-16) vinda de fora (atalhos, scripts, testes); 'BRIL': mostra o brilho n (0-100)
-    // na Ilha como se a tela tivesse mudado (teste do aviso num PC de mesa, que não manda o evento do WMI)
+    auto isSibling = [](WPARAM w) -> bool {
+        HWND src = (HWND)w;
+        if (!src || !IsWindow(src)) return false;
+        DWORD pid = 0; GetWindowThreadProcessId(src, &pid);
+        if (!pid) return false;
+        if (pid == GetCurrentProcessId()) return true;
+        HANDLE ph = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+        if (!ph) return false;
+        wchar_t img[MAX_PATH] = {}; DWORD n = MAX_PATH;
+        bool ok = QueryFullProcessImageNameW(ph, 0, img, &n) != FALSE;
+        CloseHandle(ph);
+        if (!ok) return false;
+        std::wstring prefix = shell::dir + L"\\";
+        return n > prefix.size() && _wcsnicmp(img, prefix.c_str(), prefix.size()) == 0;
+    };
+    // 'SIRI': pergunta à Siri (texto UTF-16) — restrito a processos do próprio WacOS
     if (m == WM_COPYDATA && l && (((COPYDATASTRUCT*)l)->dwData == 0x49524953 /*'SIRI'*/ || ((COPYDATASTRUCT*)l)->dwData == 0x54524953 /*'SIRT': teste, sem pegar a frente*/ || ((COPYDATASTRUCT*)l)->dwData == 0x41524953 /*'SIRA': abre o campo (teste)*/ || ((COPYDATASTRUCT*)l)->dwData == 0x4C495242 /*'BRIL'*/)) {
+        if (!isSibling(w)) return FALSE;
         auto* cd = (COPYDATASTRUCT*)l;
         if (!cd->lpData || cd->cbData < sizeof(wchar_t) || cd->cbData > 16384) return FALSE;
         std::wstring t((const wchar_t*)cd->lpData, cd->cbData / sizeof(wchar_t));
@@ -1167,6 +1182,7 @@ static LRESULT CALLBACK MsgProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         // (o Ajustes pode estar num contêiner que desvia o %APPDATA% dele para outra cópia do ajustes.txt)
         auto* cd = (COPYDATASTRUCT*)l;
         if (cd->dwData == 0x534A5354 /*'SJST'*/ && cd->lpData && cd->cbData >= sizeof(wchar_t)) {
+            if (!isSibling(w)) return FALSE;
             std::wstring kv((const wchar_t*)cd->lpData, cd->cbData / sizeof(wchar_t));
             while (!kv.empty() && !kv.back()) kv.pop_back();
             size_t eq = kv.find(L'=');
